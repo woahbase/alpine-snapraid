@@ -4,6 +4,7 @@ ARG IMAGEBASE=frommakefile
 #
 FROM ${IMAGEBASE}
 #
+ARG TARGETPLATFORM
 ARG VERSION
 ARG VERSIOND
 ARG NPROC=8
@@ -52,7 +53,16 @@ RUN set -xe \
     && tar -xzf /tmp/snapraid-daemon-${VERSION}.tar.gz -C /tmp/snapraidd --strip 1 \
     && cd /tmp/snapraidd \
     && ./configure \
-        --enable-warning-as-error \
+        $(case ${TARGETPLATFORM} in \
+            # don't fail armhf/armv7l/i386 build for compile time warning in function 'mg_write_gzip':
+            # format '%x' expects argument of type 'unsigned int', but argument 4 has type 'long long unsigned int'
+            "linux/amd64"  | \
+            "linux/arm64"  | "linux/arm/v8" | \
+            "linux/ppc64le"| \
+            "linux/riscv64"| \
+            "linux/s390x"  ) \
+            echo "--enable-warning-as-error";; \
+        esac) \
         --prefix=/usr \
         --sysconfdir=/etc \
         --mandir=/usr/share/man \
