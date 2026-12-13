@@ -24,10 +24,12 @@ CNTSHELL  := /bin/bash
 
 NPROC     := $(shell echo $$(($$(nproc)-2)))
 VERSION   ?= $(call get_gh_version,amadvance/snapraid)
+VERSIOND  ?= $(call get_gh_version,amadvance/snapraid-daemon,VERSIOND)
 
 TESTCMD   := \
 	uname -a; \
 	snapraid --version; \
+	snapraidd --version; \
 	#
 
 SKIP_loong64  := 1
@@ -53,6 +55,7 @@ LABELFLAGS ?= \
 	--label org.opencontainers.image.url="$(if $(REGISTRY_URL),$(REGISTRY_URL),https://$(REGISTRY))/$(ORGNAME)/$(REPONAME)" \
 	--label org.opencontainers.image.vendor=$(ORGNAME) \
 	--label org.opencontainers.image.version=$(VERSION) \
+	--label org.opencontainers.image.version-daemon=$(VERSIOND) \
 	# --label org.opencontainers.image.authors="$(shell git config --get user.name)($(shell git config --get user.email))" \
 	#
 # all build-time flags combined here
@@ -62,6 +65,7 @@ BUILDFLAGS ?= \
 	--build-arg IMAGEBASE=$(IMAGEBASE) \
 	--build-arg NPROC=$(NPROC) \
 	--build-arg VERSION=$(if $(VERSION),$(VERSION),$(error VERSION is not defined)) \
+	--build-arg VERSIOND=$(if $(VERSIOND),$(VERSIOND),$(error daemon VERSION is not defined)) \
 	--build-arg http_proxy=$(http_proxy) \
 	--build-arg https_proxy=$(https_proxy) \
 	--build-arg no_proxy=$(no_proxy) \
@@ -86,10 +90,12 @@ BUILDERFLAGS ?= \
 MOUNTFLAGS := \
 	# -v $(CURDIR)/config:/etc/snapraid \
 	# -v $(CURDIR)/data:/data \
+	# -v $(CURDIR)/logs:/var/log/snapraid \
 	# --workdir /data \
 	# -v /etc/hosts:/etc/hosts:ro \
-	# -v /etc/localtime:/etc/localtime:ro \
+	# -v /etc/localtime:/etc/localtime:ro
 PORTFLAGS  := \
+	-p 7627:7627 \
 	# # or use host network
 	# --net=host \
 	# # so other local containers can find it without explicit linking,
@@ -133,9 +139,9 @@ restart : ## restart container
 rm : ## remove container
 	docker rm -f $(CNTNAME)
 
-run : CMD := snapraid status -v
+# run : CMD := snapraid status -v
 run : ## run command
-	docker run --rm -it $(RUNFLAGS) $(IMAGETAG) $(CMD)
+	docker run --rm $(if $(CMD),-it,) $(RUNFLAGS) $(IMAGETAG) $(CMD)
 
 shell : ## start a shell
 	docker run --rm -it $(RUNFLAGS) --entrypoint $(CNTSHELL) $(IMAGETAG)
@@ -425,6 +431,11 @@ unbinfmt : ## uninstall binfmt for $(ARCH) on $(HOSTARCH)
 		docker run --rm --privileged $(BINFMTIMAGE) --uninstall "$(call get_binfmt_arch)"; \
 	fi;
 	#
+
+get_config: ## get default config from github
+	curl \
+		-o $(CURDIR)/root/defaults/snapraidd.conf \
+		-SL https://github.com/amadvance/snapraid-daemon/raw/refs/tags/v$(VERSIOND)/snapraidd.conf.example
 
 help : ## show this help
 	@sed -ne '/@sed/!s/## /|/p' $(MAKEFILE_LIST) | sed -e's/\W*:\W*=/:/g' | column -et -c 3 -s ':|?=' #| sort -h

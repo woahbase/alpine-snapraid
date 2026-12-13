@@ -1,0 +1,43 @@
+#!/usr/bin/with-contenv bash
+set -e
+
+vecho () { if [ "${S6_VERBOSITY:-1}" -gt 0 ]; then echo "[$0] $@"; fi; }
+
+# if set to true, skip daemon setup tasks
+if [ -n "${SNAPRAID_SKIP_DAEMON}" ]; then exit 0; fi;
+
+SNAPRAID_CONFDIR="${SNAPRAID_CONFDIR:-/etc/snapraid}";
+SNAPRAIDD_CONFIG_FILE="${SNAPRAIDD_CONFIG_FILE:-${SNAPRAID_CONFDIR}/snapraidd.conf}";
+SNAPRAID_LOGSDIR="${SNAPRAID_LOGSDIR:-/var/log/snapraid}";
+
+vecho "Ensure configuration directories exist.";
+mkdir -p \
+    "${SNAPRAID_CONFDIR}" \
+    "${SNAPRAID_LOGSDIR}" \
+    ;
+
+_subst () {
+    sed \
+        -e "s|SNAPRAID_ROOT|${SNAPRAID_ROOT}|g" \
+        -e "s|SNAPRAIDD_USER|${SNAPRAIDD_USER:-$S6_USER}|g" \
+        -e "s|SNAPRAID_LOGSDIR|${SNAPRAID_LOGSDIR}|g" \
+    $1 > $2;
+}
+
+# ensure snapraidd config exists
+if [ ! -f "${SNAPRAIDD_CONFIG_FILE}" ];
+then
+    vecho "Using default config for ${SNAPRAIDD_CONFIG_FILE}";
+    _subst /defaults/snapraidd.conf "${SNAPRAIDD_CONFIG_FILE}";
+fi;
+
+# fix permissions
+if [ -z "${SNAPRAID_SKIP_PERMFIX}" ] \
+&& [ "X${EUID}" == "X0" ]; # requires root
+then
+    vecho "Fixing permissions.";
+    chown -R ${S6_USER:-alpine}:${PGID:-1000} \
+        "${SNAPRAID_CONFDIR}" \
+        "${SNAPRAID_LOGSDIR}" \
+        ;
+fi;

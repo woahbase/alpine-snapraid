@@ -5,6 +5,7 @@ ARG IMAGEBASE=frommakefile
 FROM ${IMAGEBASE}
 #
 ARG VERSION
+ARG VERSIOND
 ARG NPROC=8
 #
 RUN set -xe \
@@ -14,14 +15,19 @@ RUN set -xe \
     #     snapraid-doc \
 #
     && apk add --no-cache -uU \
+        curl \
         smartmontools \
         tzdata \
         util-linux \
+        zlib \
+        zstd \
     && apk add --no-cache -uU --virtual .build-dependencies \
         build-base \
-        curl \
         linux-headers \
         musl-dev \
+        zip \
+        zlib-dev \
+        zstd-dev \
 #
     && mkdir -p /tmp/snapraid \
     && curl \
@@ -39,20 +45,40 @@ RUN set -xe \
     # && make check \
     && make install \
 #
+    && mkdir -p /tmp/snapraidd \
+    && curl \
+        -o /tmp/snapraid-daemon-${VERSION}.tar.gz \
+        -jSLN https://github.com/amadvance/snapraid-daemon/releases/download/v${VERSIOND}/snapraid-daemon-${VERSIOND}.tar.gz \
+    && tar -xzf /tmp/snapraid-daemon-${VERSION}.tar.gz -C /tmp/snapraidd --strip 1 \
+    && cd /tmp/snapraidd \
+    && ./configure \
+        --enable-warning-as-error \
+        --prefix=/usr \
+        --sysconfdir=/etc \
+        --mandir=/usr/share/man \
+        --localstatedir=/var \
+    && make -j${NPROC} \
+    # && make check \
+    && make install \
+#
     && apk del --purge .build-dependencies \
     && rm -rf /var/cache/apk/* /tmp/*
 #
-# COPY root/ /
+COPY root/ /
 #
-VOLUME /data/ /etc/snapraid/ /var/snapraid/
+VOLUME /data/ /etc/snapraid/ /var/snapraid/ /var/log/snapraid/
 #
-# HEALTHCHECK \
-#     --interval=30m \
-#     --retries=5 \
-#     --start-period=5m \
-#     --timeout=10s \
-#     CMD \
-#     snapraid ${HEALTHCHECK_ARGS:- status -v} || exit 1
+EXPOSE 7627
 #
-ENTRYPOINT ["/usershell"]
-CMD ["snapraid", "status", "-v"]
+HEALTHCHECK \
+    --interval=2m \
+    --retries=5 \
+    --start-period=5m \
+    --timeout=10s \
+    CMD \
+    wget --quiet --tries=1 --no-check-certificate --spider \
+        ${HEALTHCHECK_URL:-"http://localhost:7627/"} \
+        || exit 1
+#
+# ENTRYPOINT ["/usershell"]
+# CMD ["snapraid", "status", "-v"]

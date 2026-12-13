@@ -1,0 +1,31 @@
+#!/usr/bin/with-contenv bash
+set -e
+
+vecho () { if [ "${S6_VERBOSITY:-1}" -gt 0 ]; then echo "[$0] $@"; fi; }
+usercmd () {
+    if [ "X${EUID}" != "X0" ] || [ "${SNAPRAIDD_USER:-$S6_USER}" = "root" ];
+    then ${1} "${@:2}";
+    else s6-setuidgid ${PUID:-1000}:${PGID:-1000} ${1} "${@:2}";
+    fi;
+}
+
+SNAPRAID_CONFDIR="${SNAPRAID_CONFDIR:-/etc/snapraid}";
+SNAPRAIDD_CONFIG_FILE="${SNAPRAIDD_CONFIG_FILE:-${SNAPRAID_CONFDIR}/snapraidd.conf}";
+# SNAPRAIDD_ARGS="${SNAPRAIDD_ARGS:-}";
+
+if [ -z "${SNAPRAID_SKIP_DAEMON}" ];
+then
+    cd ${SNAPRAID_CONFDIR} || exit 1;
+    # if [ ! -f "${SNAPRAID_CONFDIR}/snapraid.conf" ]; then vecho "${SNAPRAID_CONFDIR}/snapraid.conf not found"; exit 1; fi;
+
+    vecho "Starting snapraid-daemon...";
+    usercmd \
+    exec \
+        snapraidd \
+        --foreground \
+        --conf "${SNAPRAIDD_CONFIG_FILE}" \
+        ${SNAPRAIDD_ARGS};
+else
+    vecho "Skip starting snapraid-daemon.";
+    sleep infinity;
+fi;
